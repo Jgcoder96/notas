@@ -1,3 +1,86 @@
+# Guía de Configuración de Amazon S3 e IAM
+
+Sigue estos pasos para configurar correctamente el almacenamiento de archivos y los permisos de acceso, diferenciando entre tu entorno local y el servidor de producción.
+
+---
+
+## 1. Configuración del Bucket en Amazon S3
+
+1. **Creación:** Ve a la consola de **S3** > **Create bucket**.
+2. **Nombre:** Asígnale un nombre único a nivel global (ej: `nombre-app-storage-2024`).
+3. **CORS (Cross-Origin Resource Sharing):** Esto permite que tu aplicación (desde el navegador o el servidor) tenga permiso para subir o leer archivos.
+   - Ve a la pestaña **Permissions**.
+   - Busca la sección **Cross-origin resource sharing (CORS)** y haz clic en **Edit**.
+   - Pega el siguiente código JSON:
+
+```json
+[
+    {
+        "AllowedHeaders": ["*"],
+        "AllowedMethods": ["GET", "PUT", "POST", "DELETE"],
+        "AllowedOrigins": ["*"],
+        "ExposeHeaders": ["ETag"]
+    }
+]
+```
+## 2. Configuración de Seguridad (IAM)
+
+Para que tu aplicación pueda interactuar con el Bucket de S3, debemos gestionar los permisos de forma distinta según el entorno.
+
+### A. Entorno de Desarrollo (Tu PC Local)
+Dado que tu computadora personal es externa a AWS, necesitas credenciales físicas para identificarte.
+
+1. **Crear un Usuario IAM:**
+   - Ve a la consola de **IAM** -> **Users** -> **Create user**.
+   - Asigna un nombre descriptivo (ej: `usuario-desarrollo-s3`).
+2. **Asignar Permisos:**
+   - En el paso de permisos, selecciona **Attach policies directly**.
+   - Busca y selecciona la política: `AmazonS3FullAccess`. 
+   - *(Nota: Para mayor seguridad en el futuro, puedes crear una política que solo dé acceso a tu bucket específico).*
+3. **Obtener las Credenciales:**
+   - Una vez creado el usuario, selecciónalo y ve a la pestaña **Security credentials**.
+   - Busca la sección **Access keys** y haz clic en **Create access key**.
+   - Selecciona el caso de uso **Local code**.
+   - AWS generará un **Access Key ID** y un **Secret Access Key**. Cópialos inmediatamente o descarga el archivo `.csv`.
+4. **Configuración en Node.js:**
+   - En la raíz de tu proyecto, crea un archivo `.env` (asegúrate de que esté incluido en tu `.gitignore`).
+   - Define las variables de la siguiente manera:
+
+```env
+AWS_ACCESS_KEY_ID=tu_access_key_aqui
+AWS_SECRET_ACCESS_KEY=tu_secret_key_aqui
+AWS_REGION=us-east-1
+AWS_BUCKET_NAME=nombre-de-tu-bucket
+```
+
+### B. Configuración en el Servidor EC2 (Entorno de Producción)
+
+**Regla de Seguridad:** Nunca guardes el archivo `.env` con las llaves (`Access Keys`) dentro del servidor. En su lugar, utilizaremos un **IAM Role**. Esto permite que la instancia de EC2 tenga permisos "nativos" para hablar con S3 sin necesidad de contraseñas guardadas en el disco duro.
+
+#### 1. Crear el IAM Role
+1. Ve a la consola de **IAM** -> **Roles** -> **Create role**.
+2. **Trusted entity type (Tipo de entidad de confianza):** Selecciona `AWS Service`.
+3. **Service or use case:** Selecciona `EC2`.
+4. **Add permissions:** 
+   - Busca en el filtro: `AmazonS3FullAccess`.
+   - Marca la casilla de la política y dale a **Next**.
+5. **Role name:** Asigna el nombre `Rol-EC2-S3-Acceso`.
+6. Haz clic en **Create role**.
+
+#### 2. Asignar el Rol a la Instancia EC2
+1. Ve a la consola de **EC2** -> **Instances**.
+2. Selecciona la instancia que tiene tu aplicación desplegada.
+3. Haz clic en el botón **Actions** (Acciones) -> **Security** (Seguridad) -> **Modify IAM Role**.
+4. En el desplegable, busca y selecciona el rol que acabas de crear: `Rol-EC2-S3-Acceso`.
+5. Haz clic en **Update IAM role**.
+
+---
+> **💡 ¿Por qué hacemos esto?**
+> Al asignar un Rol, el SDK de AWS en tu código (Node.js/Python) detectará automáticamente los permisos del servidor. No necesitas configurar nada en el código; simplemente elimina las líneas de `AWS_ACCESS_KEY` y `AWS_SECRET` de tu configuración de producción y la aplicación funcionará de forma transparente y segura.
+
+
+
+
 # Guía de Configuración de Infraestructura de Red en AWS (VPC)
 
 Sigue estos pasos detallados para configurar el entorno de red necesario antes de desplegar tu instancia EC2.
@@ -115,52 +198,75 @@ Selecciona **Create security group** y configura las siguientes reglas de entrad
 ---
 **Resultado:** Ahora puedes conectarte a tu instancia mediante SSH usando la IP pública que AWS le ha asignado automáticamente.
 
+# Guía de Instalación de Docker y Docker Compose en Amazon Linux (EC2)
 
-**1. Actualización del sistema operativo:**
-```
-sudo yum update -y
-```
-**2. Instala Docker:**
-```
-sudo yum install docker -y
-```
-**3. Inicia el servicio de Docker:**
-```
-sudo service docker start
-```
-**4. Habilita Docker para que inicie si reinicias el servidor:
-```
-sudo systemctl enable docker
-```
-**5. Importante: Agrega el usuario ec2-user al grupo de Docker (para no usar sudo siempre):**
-```
-sudo usermod -aG docker ec2-user
-```
-**6**
-```
-newgrp docker
-```
-7. instalar docker compose
-```
-sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-```
-**8. Permisos al archivo**
-```
-sudo chmod +x /usr/local/bin/docker-compose
-```
-9. version docker compose
-```
-docker-compose --version
-```
-10. crear carpeta
-```
-mkdir <nombre>
-```
-11. Entra en la carpeta
-```
-cd <nombre>
-```
-12. Crea y abre el archivo
-```
-nano docker-compose.yml
-```
+Sigue estos pasos para preparar tu servidor y poder desplegar aplicaciones utilizando contenedores.
+
+---
+
+## 1. Instalación y Configuración de Docker
+
+Primero, actualizaremos el sistema e instalaremos el motor de Docker.
+
+1. **Actualizar el sistema operativo:**
+   ```bash
+   sudo yum update -y
+   ```
+2. **Instalar Docker:**
+   ```bash
+   sudo yum install docker -y
+   ```
+3. **Iniciar el servicio de Docker:**
+   ```bash
+   sudo service docker start
+   ```
+4. **Configurar inicio automático**
+   ```bash
+   sudo systemctl enable docker
+   ```
+
+## 2. Gestión de Permisos de Usuario
+
+Para poder ejecutar comandos de Docker sin necesidad de usar sudo constantemente, añadiremos tu usuario al grupo de Docker.
+
+1. **Agregar el usuario actual al grupo docker:**
+   ```bash
+   sudo usermod -aG docker ec2-user
+   ```
+2. **Aplicar los cambios de grupo:**
+   ```bash
+   newgrp docker
+   ```
+
+## 3. Instalación de Docker Compose
+
+Docker Compose te permitirá gestionar múltiples contenedores mediante un solo archivo de configuración.
+
+1. **Descargar la última versión estable:**
+   ```bash
+   sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
+   ```
+2. **Asignar permisos de ejecución:**
+   ```bash
+   sudo chmod +x /usr/local/bin/docker-compose
+   ```
+3. **Verificar la instalación:**
+   ```bash
+   docker-compose --version
+   ```
+## 4. Preparación del Proyecto
+
+Ahora que el entorno está listo, crea el directorio para tu aplicación.
+
+1. **Crear carpeta del proyecto:**
+   ```bash
+   mkdir mi-proyecto
+   ```
+2. **Entrar en la carpeta:**
+   ```bash
+   cd mi-proyecto
+   ```
+3. **Crear y configurar el archivo de despliegue:**
+   ```bash
+   nano docker-compose.yml
+   ```
