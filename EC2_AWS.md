@@ -1,14 +1,14 @@
-# Guía de Configuración de Amazon S3 e IAM
+# Guía de Configuración del entorno de Producción 
 
-Sigue estos pasos para configurar correctamente el almacenamiento de archivos y los permisos de acceso, diferenciando entre tu entorno local y el servidor de producción.
+En esta sección se detallan los pasos necesarios para configurar los servicios de AWS que requiere la aplicación, garantizando así un entorno de producción estable, seguro y listo para operar en la nube.
 
 ---
 
 ## 1. Configuración del Bucket en Amazon S3
 
 1. **Creación:** Ve a la consola de **S3** > **Create bucket**.
-2. **Nombre:** Asígnale un nombre único a nivel global (ej: `nombre-app-storage-2024`).
-3. **CORS (Cross-Origin Resource Sharing):** Esto permite que tu aplicación (desde el navegador o el servidor) tenga permiso para subir o leer archivos.
+2. **Nombre:** Asígnale un nombre único a nivel global (ej: `teg-bucket-s3`).
+3. **CORS (Cross-Origin Resource Sharing):** Esto permite que la aplicación (desde el navegador o el servidor) tenga permiso para subir o leer archivos.
    - Ve a la pestaña **Permissions**.
    - Busca la sección **Cross-origin resource sharing (CORS)** y haz clic en **Edit**.
    - Pega el siguiente código JSON:
@@ -25,36 +25,36 @@ Sigue estos pasos para configurar correctamente el almacenamiento de archivos y 
 ```
 ## 2. Configuración de Seguridad (IAM)
 
-Para que tu aplicación pueda interactuar con el Bucket de S3, debemos gestionar los permisos de forma distinta según el entorno.
+Para que la aplicación acceda al bucket de S3, los permisos deben configurarse de forma distinta según el entorno.
 
-### A. Entorno de Desarrollo (Tu PC Local)
-Dado que tu computadora personal es externa a AWS, necesitas credenciales físicas para identificarte.
+### A. Entorno de Desarrollo (PC Local)
+
+Dado que el equipo es externo a AWS, necesita credenciales para autenticarse.
 
 1. **Crear un Usuario IAM:**
    - Ve a la consola de **IAM** -> **Users** -> **Create user**.
-   - Asigna un nombre descriptivo (ej: `usuario-desarrollo-s3`).
+   - Asigna un nombre descriptivo (ej: `teg-user`).
 2. **Asignar Permisos:**
    - En el paso de permisos, selecciona **Attach policies directly**.
    - Busca y selecciona la política: `AmazonS3FullAccess`. 
-   - *(Nota: Para mayor seguridad en el futuro, puedes crear una política que solo dé acceso a tu bucket específico).*
+   - *(Nota: Para mayor seguridad en el futuro, crear una política que solo dé acceso a tu bucket específico).*
 3. **Obtener las Credenciales:**
    - Una vez creado el usuario, selecciónalo y ve a la pestaña **Security credentials**.
    - Busca la sección **Access keys** y haz clic en **Create access key**.
    - Selecciona el caso de uso **Local code**.
    - AWS generará un **Access Key ID** y un **Secret Access Key**. Cópialos inmediatamente o descarga el archivo `.csv`.
 4. **Configuración en Node.js:**
-   - En la raíz de tu proyecto, crea un archivo `.env` (asegúrate de que esté incluido en tu `.gitignore`).
+   - En la raíz de tu proyecto, crea un archivo `.env`.
    - Define las variables de la siguiente manera:
 
 ```env
-AWS_ACCESS_KEY_ID=tu_access_key_aqui
-AWS_SECRET_ACCESS_KEY=tu_secret_key_aqui
-AWS_REGION=us-east-1
-AWS_BUCKET_NAME=nombre-de-tu-bucket
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=
+AWS_BUCKET_NAME=
 ```
 
-### B. Configuración en el Servidor EC2 (Entorno de Producción)
-
+### B. Entorno de Producción (Servidor EC2)
 **Regla de Seguridad:** Nunca guardes el archivo `.env` con las llaves (`Access Keys`) dentro del servidor. En su lugar, utilizaremos un **IAM Role**. Esto permite que la instancia de EC2 tenga permisos "nativos" para hablar con S3 sin necesidad de contraseñas guardadas en el disco duro.
 
 #### 1. Crear el IAM Role
